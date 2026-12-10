@@ -1,4 +1,4 @@
-﻿tests/test_api_escalations.py::test_manager_sees_only_todos_of_his_own_site
+tests/test_api_escalations.py::test_manager_sees_only_todos_of_his_own_site
 tests/test_api_escalations.py::test_executor_and_admin_have_no_escalations
 tests/test_api_escalations.py::test_missing_or_unknown_identity_is_rejected
 tests/test_api_escalations.py::test_closed_escalation_is_hidden_unless_requested
@@ -54,4 +54,4 @@ tests/test_work_calendar.py::test_naive_datetimes_are_rejected
 tests/test_work_calendar.py::test_profile_rejects_an_inverted_window
 tests/test_work_calendar.py::test_horizon_is_bounded
 
-55 tests collected in 0.02s
+55 tests collected in 0.03s

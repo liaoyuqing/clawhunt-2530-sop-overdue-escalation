@@ -139,15 +139,15 @@ def test_scan_endpoint_rejects_a_naive_instant(client):
 def test_todo_list_filters(session, settings, iam, client):
     _seed(session, settings, iam)
     completed = client.get(
-        "/api/sop/todos?status=completed", headers={"X-Stub-User": "u-dave"}
+        "/api/sop/tasks?status=completed", headers={"X-Stub-User": "u-dave"}
     )
     assert completed.json()["total"] == 1
     assert completed.json()["items"][0]["title"] == "闭店卫生复核（虚构）"
 
-    hill = client.get("/api/sop/todos?site_id=site-hill", headers={"X-Stub-User": "u-dave"})
+    hill = client.get("/api/sop/tasks?site_id=site-hill", headers={"X-Stub-User": "u-dave"})
     assert hill.json()["total"] == 2
 
-    overdue = client.get("/api/sop/todos?overdue_only=true", headers={"X-Stub-User": "u-dave"})
+    overdue = client.get("/api/sop/tasks?overdue_only=true", headers={"X-Stub-User": "u-dave"})
     assert overdue.json()["total"] == 3
 
 

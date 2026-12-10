@@ -58,7 +58,7 @@ def _list_meta(total: int, limit: int, offset: int) -> dict:
     return {"total": total, "limit": limit, "offset": offset}
 
 
-@router.get("/todos", response_model=TodoList)
+@router.get("/tasks", response_model=TodoList)
 def list_todos(
     status_filter: str | None = Query(default=None, alias="status"),
     site_id: str | None = None,

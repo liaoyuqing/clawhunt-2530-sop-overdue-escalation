@@ -51,7 +51,7 @@
 | 方法 | 路径 | 权限 | 主要参数 | 返回 |
 | --- | --- | --- | --- | --- |
 | GET | /healthz | 无 | 无 | status、service |
-| GET | /api/sop/todos | 登录用户（按 org 隔离） | status、site_id、assignee_user_id、overdue_only、limit（1..200）、offset | items、total、limit、offset |
+| GET | /api/sop/tasks | 登录用户（按 org 隔离） | status、site_id、assignee_user_id、overdue_only、limit（1..200）、offset | items、total、limit、offset |
 | GET | /api/sop/notify-logs | 登录用户（按 org 隔离） | todo_id、escalation_level（0..2）、notify_kind、target_user_id、limit、offset | 通知记录分页 |
 | GET | /api/sop/escalations/my | 登录用户 | status、include_closed、limit、offset | principal、items（升级待办 + 通知记录）、total、limit、offset |
 | POST | /api/sop/scan/run | sop_admin 或 org_admin | 可选 JSON {now}，用于回放；缺省用服务端时钟 | 扫描报告（候选数、提醒数、逾期数、升级数、重复数、重试数、失败、通知明细） |
