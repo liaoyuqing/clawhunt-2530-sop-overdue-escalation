@@ -10,7 +10,7 @@
 - 三级时间阶梯：截止前 4 个工作小时提醒执行人（默认值，可由模板或步骤覆盖为任意 >=1 的整数，但不能关闭）；到截止时间标记逾期并通知执行人（escalation_level=1）；超过截止 1 个工作日仍未完成则升级给待办所属会所的主管（escalation_level=2），通知附待办链接。
 - 步骤 escalation=remind_only 时只提醒执行人，不产生 level=2 通知。
 - 通知记录表 sop_notify_log：唯一键 (todo_id, escalation_level, notify_kind) 保证同一待办同一级别同一通知类型只落一行；投递失败的行可在后续扫描中重试，但仍复用原行。
-- 查询接口 GET /api/sop/escalations/my：按当前登录用户过滤 level=2 且 target_user_id=本人 的升级记录。
+- 查询接口 GET /api/sop/escalations/my：按当前登录用户过滤 level=2、target_user_id=本人、org_id=Principal.org_id 且未删除的升级记录；org_id 只来自服务端会话/令牌。
 - 冻结时间测试：同一扫描函数在截止前 5 个工作小时（不提醒）、截止前 4 个工作小时（提醒）、截止（level=1）、截止后 1 个工作日（level=2）四个时点运行，断言通知对象、级别、时点与幂等性。
 - Alembic 迁移、演示数据与命令行工具，以及本 README。
 
@@ -162,19 +162,21 @@ python -m pytest -q
 SOP_TEST_DATABASE_URL=postgresql+psycopg://user:password@host:5432/db python -m pytest -q
 ```
 
-本机实测：SQLite 58 passed；PostgreSQL 16.16 58 passed。逐文件用例数（pytest --collect-only -q 统计）：
+离线时钟示例（不需要数据库）：`python docs/clock_demo.py`，按 13:00 / 14:00 / 18:00 / 次日 18:00 四个时点输出空、remind_before_due、overdue、escalate_manager。
+
+本机实测：SQLite 60 passed；PostgreSQL 16.16 60 passed。逐文件用例数（pytest --collect-only -q 统计）：
 
 | 测试文件 | 用例数 | 覆盖点 |
 | --- | --- | --- |
 | test_frozen_time_ladder.py | 4 | 截止前 5 工作小时不提醒、4 工作小时提醒、截止逾期、次日升级；跨周末升级；阈值文案 |
-| test_idempotency.py | 5 | 同刻重跑、连跑三次、双扫描器实例、唯一键冲突、失败重试 |
+| test_idempotency.py | 6 | 同刻重跑、连跑三次、双扫描器实例、唯一键冲突、失败重试、ON CONFLICT RETURNING 抢占语义 |
 | test_escalation_target.py | 5 | 升级到待办所属会所主管、目录置换后目标互换、执行人不收 level=2、无主管降级 |
 | test_remind_only.py | 3 | remind_only 逾期不升级、重跑不重发、无主管不失败 |
 | test_scan_scope.py | 7 | 关闭状态/软删除/超出预加载窗口不扫、默认策略、naive 时间拒绝 |
-| test_work_calendar.py | 11 | 工作小时前移、午休、跨周末、节假日/调休、边界与异常 |
+| test_work_calendar.py | 12 | 工作小时前移、午休、跨周末、节假日/调休、边界与异常 |
 | test_threshold_overrides.py | 11 | 步骤/模板/部署默认三级阈值、默认 4 工作小时、0 被 Settings/Policy/数据库拒绝、环境变量解析、15 分钟默认值 |
-| test_api_escalations.py | 12 | 主管查询隔离、401/403/422、关闭记录可见性、扫描接口回放、健康检查 |
-| 合计 | 58 | — |
+| test_api_escalations.py | 12 | 主管查询隔离、跨 org 同 user_id 不可见、401/403/422、关闭记录可见性、扫描接口回放、健康检查 |
+| 合计 | 60 | — |
 
 验收条款与测试的对应关系：
 
@@ -201,8 +203,8 @@ app/
   cli.py          init-db / seed-demo / scan / demo
   main.py         create_app 与 /healthz
 migrations/       Alembic 环境与 0001 迁移
-  tests/            58 个用例与工厂
-docs/evidence/    实测输出
+  tests/            60 个用例与工厂
+docs/evidence/    实测输出（另有 docs/clock_demo.py 纯标准库时钟示例）
 ```
 
 ## 十二、边界与已知限制

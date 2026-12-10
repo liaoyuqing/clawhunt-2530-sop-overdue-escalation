@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
+import uuid
+
 from fastapi.testclient import TestClient
 
 from app.db import make_session_factory
 from app.main import create_app
-from app.models.sop import STATUS_COMPLETED
+from app.models.sop import KIND_ESCALATE_MANAGER, STATUS_COMPLETED, SopNotifyLog
 from app.services.factory import build_scanner
 from app.services.iam import DemoUser, IamStub, ROLE_OPERATOR
 from app.services.notifier import RecordingNotifier
-from tests.factories import local
+from tests.factories import local, make_todo
 
 DUE = local(2026, 12, 14, 18)
 T3 = local(2026, 12, 15, 18)
@@ -191,3 +193,45 @@ def test_another_org_sees_nothing(engine, session_factory, settings):
         )
         assert response.status_code == 200
         assert response.json()["total"] == 0
+
+
+def test_cross_org_escalation_with_the_same_user_id_is_invisible(
+    session, settings, iam, client
+):
+    """A target_user_id collision across orgs must not leak the other org."""
+
+    _seed(session, settings, iam)
+    other = make_todo(
+        session,
+        due_at=DUE,
+        org_id="org-other",
+        title="别家会所待办（虚构）",
+    )
+    session.add(
+        SopNotifyLog(
+            id=uuid.uuid4(),
+            todo_id=other.id,
+            org_id="org-other",
+            site_id=other.site_id,
+            escalation_level=2,
+            notify_kind=KIND_ESCALATE_MANAGER,
+            target_user_id="u-bob",
+            target_role="site_manager",
+            channel="inapp",
+            payload={},
+            delivery_status="sent",
+            created_at=T3,
+            updated_at=T3,
+            created_by="test",
+        )
+    )
+    session.commit()
+
+    response = client.get(
+        "/api/sop/escalations/my", headers={"X-Stub-User": "u-bob"}
+    )
+    assert response.status_code == 200
+    assert response.json()["total"] == 1
+    ids = [item["todo"]["todo_id"] for item in response.json()["items"]]
+    assert len(ids) == 1
+    assert str(other.id) not in ids

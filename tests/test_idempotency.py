@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import uuid
+
 import pytest
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
+from app.db import dialect_insert
 from app.models.sop import (
     DELIVERY_FAILED,
     DELIVERY_SENT,
@@ -99,6 +102,48 @@ def test_database_unique_key_rejects_a_manual_duplicate(session):
     with pytest.raises(IntegrityError):
         session.flush()
     session.rollback()
+
+
+def test_on_conflict_returning_is_the_same_claim_on_both_databases(session):
+    """First claim returns the id; the duplicate claim returns None.
+
+    The exact same assertion runs under SQLite and PostgreSQL because the
+    suite is executed twice with two SOP_TEST_DATABASE_URL values.
+    """
+
+    todo = _seed(session)
+
+    def claim():
+        statement = (
+            dialect_insert(session, SopNotifyLog)
+            .values(
+                id=uuid.uuid4(),
+                todo_id=todo.id,
+                org_id=todo.org_id,
+                site_id=todo.site_id,
+                escalation_level=1,
+                notify_kind=KIND_OVERDUE,
+                target_user_id="u-alice",
+                target_role="assignee",
+                channel="inapp",
+                payload={},
+                delivery_status="pending",
+                created_at=T3,
+                updated_at=T3,
+                created_by="test",
+            )
+            .on_conflict_do_nothing(
+                index_elements=["todo_id", "escalation_level", "notify_kind"]
+            )
+            .returning(SopNotifyLog.id)
+        )
+        return session.execute(statement).scalar_one_or_none()
+
+    first = claim()
+    second = claim()
+    assert first is not None
+    assert second is None
+    assert session.get(SopNotifyLog, first).delivery_status == "pending"
 
 
 def test_failed_delivery_is_retried_once_and_then_deduped(session, make_scanner):
