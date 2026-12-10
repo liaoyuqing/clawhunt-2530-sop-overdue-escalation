@@ -46,7 +46,7 @@
 
 ## 四、HTTP 接口
 
-鉴权使用请求头 X-Stub-User（IAM 桩）；生产替换为 S2-IAM 令牌校验，见第七节。所有时间以带时区的 ISO 8601 返回，统一为 UTC。
+鉴权默认关闭；开发/测试显式 `SOP_STUB_AUTH_ENABLED=true` 后才接受请求头 X-Stub-User（IAM 桩）；生产替换为 S2-IAM 令牌校验，见第七节。所有时间以带时区的 ISO 8601 返回，统一为 UTC。
 
 | 方法 | 路径 | 权限 | 主要参数 | 返回 |
 | --- | --- | --- | --- | --- |
@@ -54,9 +54,9 @@
 | GET | /api/sop/tasks | 登录用户（按 org 隔离） | status、site_id、assignee_user_id、overdue_only、limit（1..200）、offset | items、total、limit、offset |
 | GET | /api/sop/notify-logs | 登录用户（按 org 隔离） | todo_id、escalation_level（0..2）、notify_kind、target_user_id、limit、offset | 通知记录分页 |
 | GET | /api/sop/escalations/my | 登录用户 | status、include_closed、limit、offset | principal、items（升级待办 + 通知记录）、total、limit、offset |
-| POST | /api/sop/scan/run | sop_admin 或 org_admin | 可选 JSON {now}，用于回放；缺省用服务端时钟 | 扫描报告（候选数、提醒数、逾期数、升级数、重复数、重试数、失败、通知明细） |
+| POST | /api/sop/scan/run | sop_admin 或 org_admin | 可选 JSON {now}，仅用于向过去回放；缺省用服务端时钟 | 扫描报告（候选数、提醒数、逾期数、升级数、重复数、重试数、失败、通知明细） |
 
-状态码：未携带或未知 X-Stub-User 返回 401；非管理员调用扫描接口返回 403；未知 status 取值、naive 时间（不带时区）返回 422；查询成功返回 200。
+状态码：未携带或未知 X-Stub-User 返回 401；非管理员调用扫描接口返回 403；未知 status 取值、naive 时间（不带时区）、`now` 超出 `SOP_SCAN_REPLAY_WINDOW_MINUTES` 或落在未来（服务器时刻 +1 分钟以上）均返回 422；查询成功返回 200。回放窗口只允许向过去补跑，禁止把扫描时钟往前推，以避免提前升级与通知竞态。
 
 GET /api/sop/escalations/my 的默认行为：只返回 status in (pending, in_progress) 的待办；传 include_closed=true 或显式 status=completed/skipped/cancelled 可查看已关闭记录。结果按升级通知时间倒序。
 
@@ -99,7 +99,7 @@ GET /api/sop/escalations/my 的默认行为：只返回 status in (pending, in_p
 部署前置条件：
 
 1. 数据库：PostgreSQL 16，执行 python -m alembic upgrade head 到 0001；SOP_DATABASE_URL 只从环境变量或密钥管理注入；生产禁用 SOP_AUTO_CREATE_SCHEMA。
-2. 身份：完成 S2-IAM 对接并移除 X-Stub-User 的信任；生产将 SOP_STUB_AUTH_ENABLED 置 false（桩头一律 401），所有接口都从 Principal 取 org_id，禁止客户端传入 org_id 越权。
+2. 身份：默认关闭桩头（SOP_STUB_AUTH_ENABLED=false，开发/测试显式置 true）；完成 S2-IAM 对接并移除 X-Stub-User 的信任，所有接口都从 Principal 取 org_id，禁止客户端传入 org_id 越权。
 3. 主管目录：上线前核对每个会所的 manager_of 返回值；缺主管的会所会出现在扫描 failures 中，应配置告警。
 4. 日历：S3-SOP-006 的节假日/调休写入 sop_calendar_day 后再开启升级，否则节假日可能被当作工作日。
 5. 通知渠道：替换 Notifier 后先做一条测试通知，确认 message_id 回写、失败重试与站内信链接可打开。
@@ -116,7 +116,7 @@ Redis 说明：本单的去重与幂等完全落在 PostgreSQL 唯一键上，�
 python -m venv .venv
 .venv\Scripts\activate        # Linux/macOS: source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env           # 按实际数据库修改 SOP_DATABASE_URL
+cp .env.example .env           # 按实际数据库修改 SOP_DATABASE_URL；本地用桩头时另设 SOP_STUB_AUTH_ENABLED=true
 python -m alembic upgrade head
 uvicorn app.main:app --port 8000
 ```
@@ -152,7 +152,7 @@ python -m app.cli demo
 | SOP_BREAK_START / SOP_BREAK_END | 12:00 / 13:00 | 午休时段，留空表示无午休 |
 | SOP_NOTIFY_CHANNEL | inapp | 通知渠道标识，写入通知记录 |
 | SOP_AUTO_CREATE_SCHEMA | false | 仅本地开发用；生产以 Alembic 为准 |
-| SOP_STUB_AUTH_ENABLED | true | 开发/测试桩头开关；生产必须 false，X-Stub-User 一律 401 |
+| SOP_STUB_AUTH_ENABLED | false | 默认关闭；开发/测试需显式 true，生产保持 false（X-Stub-User 一律 401） |
 | SOP_SCAN_REPLAY_WINDOW_MINUTES | 60 | /scan/run 的 now 相对服务器时间的最大偏移；0 关闭回放 |
 
 ## 十、测试
@@ -166,7 +166,7 @@ SOP_TEST_DATABASE_URL=postgresql+psycopg://user:password@host:5432/db python -m 
 
 离线时钟示例（不需要数据库）：`python docs/clock_demo.py`，按 13:00 / 14:00 / 18:00 / 次日 18:00 四个时点输出空、remind_before_due、overdue、escalate_manager。
 
-本机实测：SQLite 64 passed；PostgreSQL 16.16 64 passed。逐文件用例数（pytest --collect-only -q 统计）：
+本机实测：SQLite 67 passed；PostgreSQL 16.16 67 passed。逐文件用例数（pytest --collect-only -q 统计）：
 
 | 测试文件 | 用例数 | 覆盖点 |
 | --- | --- | --- |
@@ -178,8 +178,8 @@ SOP_TEST_DATABASE_URL=postgresql+psycopg://user:password@host:5432/db python -m 
 | test_work_calendar.py | 12 | 工作小时前移、午休、跨周末、节假日/调休、边界与异常 |
 | test_threshold_overrides.py | 11 | 步骤/模板/部署默认三级阈值、默认 4 工作小时、0 被 Settings/Policy/数据库拒绝、环境变量解析、15 分钟默认值 |
 | test_api_escalations.py | 12 | 主管查询隔离、跨 org 同 user_id 不可见、401/403/422、关闭记录可见性、扫描接口回放、健康检查 |
-| test_auth_hardening.py | 4 | 桩头关闭 401、任务列表也拒绝、越窗回放 422、窗内回放 200 且不新增通知 |
-| 合计 | 64 | — |
+| test_auth_hardening.py | 7 | 默认关闭/显式启用、任务列表拒绝、越窗回放 422、未来时刻 422、30 秒偏差允许、窗内不新增通知 |
+| 合计 | 67 | — |
 
 验收条款与测试的对应关系：
 
@@ -206,7 +206,7 @@ app/
   cli.py          init-db / seed-demo / scan / demo
   main.py         create_app 与 /healthz
 migrations/       Alembic 环境与 0001 迁移
-  tests/            64 个用例与工厂
+  tests/            67 个用例与工厂
 docs/evidence/    实测输出（另有 docs/clock_demo.py 纯标准库时钟示例）
 ```
 

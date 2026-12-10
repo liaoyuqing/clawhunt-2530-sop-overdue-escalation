@@ -8,6 +8,7 @@ from datetime import timedelta
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 
+from app.config import Settings
 from app.main import create_app
 from app.models.sop import SopNotifyLog
 from app.services.notifier import RecordingNotifier
@@ -72,7 +73,7 @@ def test_scan_run_accepts_an_instant_inside_the_replay_window(
     response = client.post(
         "/api/sop/scan/run",
         headers={"X-Stub-User": "u-dave"},
-        json={"now": (T3 + timedelta(minutes=30)).isoformat()},
+        json={"now": (T3 - timedelta(minutes=30)).isoformat()},
     )
     assert response.status_code == 200
     payload = response.json()
@@ -81,3 +82,43 @@ def test_scan_run_accepts_an_instant_inside_the_replay_window(
     after = session.scalar(select(func.count()).select_from(SopNotifyLog))
     assert after == before
 
+
+def test_stub_auth_is_disabled_by_default(engine, session_factory, iam):
+    default = Settings.from_env({})
+    assert default.stub_auth_enabled is False
+    application = create_app(
+        settings=default,
+        engine=engine,
+        session_factory=session_factory,
+        iam=iam,
+        notifier=RecordingNotifier(),
+    )
+    with TestClient(application) as client:
+        response = client.get(
+            "/api/sop/escalations/my", headers={"X-Stub-User": "u-bob"}
+        )
+    assert response.status_code == 401
+    assert "disabled" in response.json()["detail"]
+    assert response.headers["www-authenticate"] == "Bearer"
+
+
+def test_scan_run_rejects_a_future_instant(session, settings, iam, client):
+    _seed(session, settings, iam)
+    response = client.post(
+        "/api/sop/scan/run",
+        headers={"X-Stub-User": "u-dave"},
+        json={"now": (T3 + timedelta(minutes=10)).isoformat()},
+    )
+    assert response.status_code == 422
+    assert "future" in response.json()["detail"]
+
+
+def test_scan_run_accepts_thirty_seconds_of_clock_skew(session, settings, iam, client):
+    _seed(session, settings, iam)
+    response = client.post(
+        "/api/sop/scan/run",
+        headers={"X-Stub-User": "u-dave"},
+        json={"now": (T3 + timedelta(seconds=30)).isoformat()},
+    )
+    assert response.status_code == 200
+    assert response.json()["notifications"] == []

@@ -244,6 +244,11 @@ def run_scan_now(
                     + " minutes"
                 ),
             )
+        if requested > now + timedelta(minutes=1):
+            raise HTTPException(
+                status_code=422,
+                detail="now is in the future; the scan clock only moves forward",
+            )
         now = requested
     scanner = build_scanner(session, settings, iam, notifier=notifier)
     report = scanner.run(now)

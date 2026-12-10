@@ -94,7 +94,12 @@ def session(session_factory) -> Session:
 
 @pytest.fixture()
 def settings() -> Settings:
-    return Settings.from_env({"SOP_DATABASE_URL": "sqlite+pysqlite:///:memory:"})
+    return Settings.from_env(
+        {
+            "SOP_DATABASE_URL": "sqlite+pysqlite:///:memory:",
+            "SOP_STUB_AUTH_ENABLED": "true",
+        }
+    )
 
 
 @pytest.fixture()

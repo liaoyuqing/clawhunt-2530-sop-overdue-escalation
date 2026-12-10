@@ -60,7 +60,7 @@ class Settings:
     break_end: time | None = time(13, 0)
     notify_channel: str = "inapp"
     auto_create_schema: bool = False
-    stub_auth_enabled: bool = True
+    stub_auth_enabled: bool = False
     scan_replay_window_minutes: int = 60
 
     def __post_init__(self) -> None:
@@ -92,7 +92,7 @@ class Settings:
             break_end=_env_time(source, "SOP_BREAK_END", time(13, 0)),
             notify_channel=_env(source, "SOP_NOTIFY_CHANNEL", "inapp"),
             auto_create_schema=_env_bool(source, "SOP_AUTO_CREATE_SCHEMA", False),
-            stub_auth_enabled=_env_bool(source, "SOP_STUB_AUTH_ENABLED", True),
+            stub_auth_enabled=_env_bool(source, "SOP_STUB_AUTH_ENABLED", False),
             scan_replay_window_minutes=_env_int(
                 source, "SOP_SCAN_REPLAY_WINDOW_MINUTES", 60
             ),
