@@ -60,12 +60,16 @@ class Settings:
     break_end: time | None = time(13, 0)
     notify_channel: str = "inapp"
     auto_create_schema: bool = False
+    stub_auth_enabled: bool = True
+    scan_replay_window_minutes: int = 60
 
     def __post_init__(self) -> None:
         # The threshold may be tuned per deployment, template or step, but it can
         # never be switched off: "no reminder" is not a supported configuration.
         if self.remind_before_work_hours < 1:
             raise ValueError("remind_before_work_hours must be >= 1")
+        if self.scan_replay_window_minutes < 0:
+            raise ValueError("scan_replay_window_minutes must be >= 0")
 
     @classmethod
     def from_env(cls, env: dict | None = None) -> "Settings":
@@ -88,6 +92,10 @@ class Settings:
             break_end=_env_time(source, "SOP_BREAK_END", time(13, 0)),
             notify_channel=_env(source, "SOP_NOTIFY_CHANNEL", "inapp"),
             auto_create_schema=_env_bool(source, "SOP_AUTO_CREATE_SCHEMA", False),
+            stub_auth_enabled=_env_bool(source, "SOP_STUB_AUTH_ENABLED", True),
+            scan_replay_window_minutes=_env_int(
+                source, "SOP_SCAN_REPLAY_WINDOW_MINUTES", 60
+            ),
         )
 
     @property

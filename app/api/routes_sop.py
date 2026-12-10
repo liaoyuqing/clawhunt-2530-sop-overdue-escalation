@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, select
@@ -227,12 +228,23 @@ def run_scan_now(
     now = clock.now()
     if payload is not None and payload.now is not None:
         try:
-            now = ensure_utc(payload.now)
+            requested = ensure_utc(payload.now)
         except ValueError as exc:
             raise HTTPException(
                 status_code=422,
                 detail=str(exc),
             ) from exc
+        window = timedelta(minutes=settings.scan_replay_window_minutes)
+        if abs(requested - now) > window:
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    "now is outside the replay window of "
+                    + str(settings.scan_replay_window_minutes)
+                    + " minutes"
+                ),
+            )
+        now = requested
     scanner = build_scanner(session, settings, iam, notifier=notifier)
     report = scanner.run(now)
     session.commit()

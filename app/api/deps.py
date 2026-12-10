@@ -38,7 +38,17 @@ def get_notifier(request: Request) -> Notifier:
     return request.app.state.notifier
 
 
-def get_principal(request: Request, iam: IamStub = Depends(get_iam)) -> Principal:
+def get_principal(
+    request: Request,
+    settings: Settings = Depends(get_settings),
+    iam: IamStub = Depends(get_iam),
+) -> Principal:
+    if not settings.stub_auth_enabled:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="stub header authentication is disabled; use a Bearer token",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
     try:
         return iam.authenticate(request.headers.get(HEADER_USER))
     except IamAuthError as exc:

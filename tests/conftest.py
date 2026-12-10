@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 
 from app.config import Settings
 from app.db import create_db_engine, make_session_factory
+from app.domain.clock import FrozenClock
 from app.domain.work_calendar import WorkCalendar, WorkProfile, fixed_tz
 from app.main import create_app
 from app.models.base import Base
@@ -27,6 +28,7 @@ from app.services.calendar_provider import StaticCalendarProvider
 from app.services.iam import IamStub
 from app.services.notifier import RecordingNotifier
 from app.services.scanner import EscalationPolicy, OverdueScanner
+from tests.factories import local
 
 TZ8 = fixed_tz(8)
 
@@ -142,6 +144,7 @@ def app(session_factory, engine, settings: Settings, iam: IamStub):
         session_factory=session_factory,
         iam=iam,
         notifier=RecordingNotifier(),
+        clock=FrozenClock(local(2026, 12, 15, 18)),
     )
     return application
 
