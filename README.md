@@ -170,7 +170,7 @@ SOP_TEST_DATABASE_URL=postgresql+psycopg://user:password@host:5432/db python -m 
 | --- | --- |
 | 冻结时间覆盖三个时点 | test_frozen_time_ladder.py::test_three_frozen_instants_on_the_same_scan_function |
 | 重复运行不重复发送 | test_idempotency.py::test_second_run_at_the_same_instant_sends_nothing；test_idempotency.py::test_three_consecutive_runs_keep_one_row_per_kind |
-| 升级到待办所属会所主管 | test_escalation_target.py::test_each_todo_escalates_to_its_own_site_manager；test_escalation_target.py::test_manager_lookup_is_not_hardcoded |
+| 升级到待办所属会所主管 | test_escalation_target.py::test_each_backlog_item_escalates_to_its_own_site_manager；test_escalation_target.py::test_manager_lookup_is_not_hardcoded |
 | remind_only 不升级 | test_remind_only.py::test_remind_only_step_stops_at_the_executor |
 
 原始输出见 docs/evidence/ 目录（pytest-sqlite.txt、pytest-pg16.txt、collect-only.txt、demo-scan.txt、alembic-pg16.txt、env-versions.txt）。

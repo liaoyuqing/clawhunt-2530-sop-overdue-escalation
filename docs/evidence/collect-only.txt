@@ -9,7 +9,7 @@ tests/test_api_escalations.py::test_todo_list_filters
 tests/test_api_escalations.py::test_notify_log_filters
 tests/test_api_escalations.py::test_healthz
 tests/test_api_escalations.py::test_another_org_sees_nothing
-tests/test_escalation_target.py::test_each_todo_escalates_to_its_own_site_manager
+tests/test_escalation_target.py::test_each_backlog_item_escalates_to_its_own_site_manager
 tests/test_escalation_target.py::test_manager_lookup_is_not_hardcoded
 tests/test_escalation_target.py::test_assignee_never_receives_the_level_two_notification
 tests/test_escalation_target.py::test_missing_manager_is_reported_and_does_not_silently_escalate
@@ -54,4 +54,4 @@ tests/test_work_calendar.py::test_naive_datetimes_are_rejected
 tests/test_work_calendar.py::test_profile_rejects_an_inverted_window
 tests/test_work_calendar.py::test_horizon_is_bounded
 
-55 tests collected in 0.03s
+55 tests collected in 0.04s

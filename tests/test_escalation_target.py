@@ -20,7 +20,7 @@ def _escalations(session) -> dict:
     return {str(row.todo_id): row for row in rows}
 
 
-def test_each_todo_escalates_to_its_own_site_manager(session, make_scanner, iam):
+def test_each_backlog_item_escalates_to_its_own_site_manager(session, make_scanner, iam):
     template = make_template(session)
     step = make_step(session, template)
     river = make_todo(session, due_at=DUE, step=step, site_id="site-river", assignee_user_id="u-alice")
