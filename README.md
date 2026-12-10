@@ -2,6 +2,8 @@
 
 订单 S3-SOP-013（backend）。本服务负责 SOP 待办的超时扫描、截止前提醒、逾期标记、按工作日历逐级升级，以及主管侧的升级待办查询。只使用虚构数据，示例中的组织、会所、用户均为演示数据。
 
+**公开仓库**：https://github.com/liaoyuqing/clawhunt-2530-sop-overdue-escalation （匿名可读）。
+
 ## 一、交付内容
 
 - 每 15 分钟执行一次的超时扫描任务（单次扫描 = 一次纯函数式 run(now)，不依赖 sleep）。
