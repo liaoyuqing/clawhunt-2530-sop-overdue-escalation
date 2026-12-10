@@ -29,6 +29,7 @@ from datetime import datetime, timedelta, tzinfo
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.config import DEFAULT_REMIND_BEFORE_WORK_HOURS
 from app.db import dialect_insert
 from app.domain.clock import as_utc, ensure_utc
 from app.domain.work_calendar import CalendarError, fixed_tz
@@ -58,8 +59,12 @@ SCAN_ACTOR = "system:sop-overdue-scan"
 class EscalationPolicy:
     """Deployment-wide defaults, overridable per template and per step."""
 
-    remind_before_work_hours: int = 4
+    remind_before_work_hours: int = DEFAULT_REMIND_BEFORE_WORK_HOURS
     escalate_after_work_days: int = 1
+
+    def __post_init__(self) -> None:
+        if self.remind_before_work_hours < 1:
+            raise ValueError("remind_before_work_hours must be >= 1")
 
 
 @dataclass(frozen=True)
@@ -152,6 +157,10 @@ class OverdueScanner:
             reminder_hours = template.remind_before_work_hours
         else:
             reminder_hours = self.policy.remind_before_work_hours
+        if reminder_hours < 1:
+            # Defence in depth: rows created before the constraint existed must
+            # fail loudly instead of silently turning the reminder off.
+            raise ValueError("remind_before_work_hours must be >= 1")
 
         if step is not None and step.escalation_after_work_days is not None:
             escalation_days = step.escalation_after_work_days
@@ -174,7 +183,6 @@ class OverdueScanner:
 
         if (
             config.reminder_hours is not None
-            and config.reminder_hours > 0
             and due_at > now
         ):
             try:

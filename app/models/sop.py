@@ -76,8 +76,8 @@ class SopTemplate(Base, UUIDPrimaryKeyMixin, AuditMixin, SoftDeleteMixin):
     __table_args__ = (
         UniqueConstraint("org_id", "code", name="uq_sop_template_org_code"),
         CheckConstraint(
-            "remind_before_work_hours IS NULL OR remind_before_work_hours >= 0",
-            name="remind_hours_non_negative",
+            "remind_before_work_hours IS NULL OR remind_before_work_hours >= 1",
+            name="remind_hours_positive",
         ),
         CheckConstraint(
             "escalation_after_work_days IS NULL OR escalation_after_work_days >= 0",
@@ -112,6 +112,10 @@ class SopStep(Base, UUIDPrimaryKeyMixin, AuditMixin, SoftDeleteMixin):
         UniqueConstraint("template_id", "code", name="uq_sop_step_template_code"),
         CheckConstraint(
             "escalation IN ('escalate', 'remind_only')", name="escalation_mode_valid"
+        ),
+        CheckConstraint(
+            "remind_before_work_hours IS NULL OR remind_before_work_hours >= 1",
+            name="remind_hours_positive",
         ),
     )
 

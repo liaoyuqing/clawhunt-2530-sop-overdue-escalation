@@ -96,6 +96,7 @@ def cmd_demo(args) -> int:
         ids = seed_demo(session, due_local=due)
         session.commit()
         print("seeded todos: " + json.dumps({k: str(v) for k, v in ids["todos"].items()}, ensure_ascii=False))
+        code_by_id = {str(value): code for code, value in ids["todos"].items()}
         for label, instant in steps:
             scanner = build_scanner(session, settings, IamStub.demo(), notifier=notifier)
             report = scanner.run(parse_iso(instant))
@@ -108,6 +109,7 @@ def cmd_demo(args) -> int:
                 print(
                     "   -> " + note["notify_kind"] + " level=" + str(note["escalation_level"])
                     + " to=" + note["target_user_id"] + " (" + note["target_role"] + ")"
+                    + " todo=" + note["todo_id"] + " (" + code_by_id.get(note["todo_id"], "?") + ")"
                     + " status=" + note["delivery_status"] + " link=" + note["link_url"]
                 )
         rows = session.scalars(select(SopNotifyLog)).all()

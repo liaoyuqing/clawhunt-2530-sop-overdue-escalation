@@ -51,7 +51,7 @@ def upgrade() -> None:
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('(CURRENT_TIMESTAMP)'), nullable=False),
     sa.Column('deleted_at', sa.DateTime(timezone=True), nullable=True),
     sa.CheckConstraint('escalation_after_work_days IS NULL OR escalation_after_work_days >= 0', name=op.f('ck_sop_template_escalate_days_non_negative')),
-    sa.CheckConstraint('remind_before_work_hours IS NULL OR remind_before_work_hours >= 0', name=op.f('ck_sop_template_remind_hours_non_negative')),
+    sa.CheckConstraint('remind_before_work_hours IS NULL OR remind_before_work_hours >= 1', name=op.f('ck_sop_template_remind_hours_positive')),
     sa.PrimaryKeyConstraint('id', name=op.f('pk_sop_template')),
     sa.UniqueConstraint('org_id', 'code', name='uq_sop_template_org_code')
     )
@@ -73,6 +73,7 @@ def upgrade() -> None:
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('(CURRENT_TIMESTAMP)'), nullable=False),
     sa.Column('deleted_at', sa.DateTime(timezone=True), nullable=True),
     sa.CheckConstraint("escalation IN ('escalate', 'remind_only')", name=op.f('ck_sop_step_escalation_mode_valid')),
+    sa.CheckConstraint('remind_before_work_hours IS NULL OR remind_before_work_hours >= 1', name=op.f('ck_sop_step_remind_hours_positive')),
     sa.ForeignKeyConstraint(['template_id'], ['sop_template.id'], name=op.f('fk_sop_step_template_id_sop_template'), ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id', name=op.f('pk_sop_step')),
     sa.UniqueConstraint('template_id', 'code', name='uq_sop_step_template_code')

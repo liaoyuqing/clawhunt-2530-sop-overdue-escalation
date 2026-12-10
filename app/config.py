@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from datetime import time, timedelta, tzinfo
 
 DEFAULT_TODO_LINK_TEMPLATE = "https://sop.example/console/todos/{todo_id}"
+DEFAULT_REMIND_BEFORE_WORK_HOURS = 4
 
 
 def _env(env: dict, name: str, default: str | None = None) -> str | None:
@@ -48,7 +49,7 @@ class Settings:
 
     database_url: str = "sqlite+pysqlite:///:memory:"
     todo_link_template: str = DEFAULT_TODO_LINK_TEMPLATE
-    remind_before_work_hours: int = 4
+    remind_before_work_hours: int = DEFAULT_REMIND_BEFORE_WORK_HOURS
     escalate_after_work_days: int = 1
     scan_interval_minutes: int = 15
     lookahead_days: int = 14
@@ -60,6 +61,12 @@ class Settings:
     notify_channel: str = "inapp"
     auto_create_schema: bool = False
 
+    def __post_init__(self) -> None:
+        # The threshold may be tuned per deployment, template or step, but it can
+        # never be switched off: "no reminder" is not a supported configuration.
+        if self.remind_before_work_hours < 1:
+            raise ValueError("remind_before_work_hours must be >= 1")
+
     @classmethod
     def from_env(cls, env: dict | None = None) -> "Settings":
         source = os.environ if env is None else env
@@ -68,7 +75,9 @@ class Settings:
             todo_link_template=_env(
                 source, "SOP_TODO_LINK_TEMPLATE", DEFAULT_TODO_LINK_TEMPLATE
             ),
-            remind_before_work_hours=_env_int(source, "SOP_REMIND_BEFORE_WORK_HOURS", 4),
+            remind_before_work_hours=_env_int(
+                source, "SOP_REMIND_BEFORE_WORK_HOURS", DEFAULT_REMIND_BEFORE_WORK_HOURS
+            ),
             escalate_after_work_days=_env_int(source, "SOP_ESCALATE_AFTER_WORK_DAYS", 1),
             scan_interval_minutes=_env_int(source, "SOP_SCAN_INTERVAL_MINUTES", 15),
             lookahead_days=_env_int(source, "SOP_LOOKAHEAD_DAYS", 14),

@@ -7,11 +7,11 @@
 ## 一、交付内容
 
 - 每 15 分钟执行一次的超时扫描任务（单次扫描 = 一次纯函数式 run(now)，不依赖 sleep）。
-- 三级时间阶梯：截止前 4 个工作小时提醒执行人；到截止时间标记逾期并通知执行人（escalation_level=1）；超过截止 1 个工作日仍未完成则升级给待办所属会所的主管（escalation_level=2），通知附待办链接。
+- 三级时间阶梯：截止前 4 个工作小时提醒执行人（默认值，可由模板或步骤覆盖为任意 >=1 的整数，但不能关闭）；到截止时间标记逾期并通知执行人（escalation_level=1）；超过截止 1 个工作日仍未完成则升级给待办所属会所的主管（escalation_level=2），通知附待办链接。
 - 步骤 escalation=remind_only 时只提醒执行人，不产生 level=2 通知。
 - 通知记录表 sop_notify_log：唯一键 (todo_id, escalation_level, notify_kind) 保证同一待办同一级别同一通知类型只落一行；投递失败的行可在后续扫描中重试，但仍复用原行。
 - 查询接口 GET /api/sop/escalations/my：按当前登录用户过滤 level=2 且 target_user_id=本人 的升级记录。
-- 冻结时间测试：同一扫描函数在截止前、截止、截止后 1 个工作日三个时点分别运行，断言通知对象、级别与幂等性。
+- 冻结时间测试：同一扫描函数在截止前 5 个工作小时（不提醒）、截止前 4 个工作小时（提醒）、截止（level=1）、截止后 1 个工作日（level=2）四个时点运行，断言通知对象、级别、时点与幂等性。
 - Alembic 迁移、演示数据与命令行工具，以及本 README。
 
 ## 二、时间阶梯与判定顺序
@@ -30,7 +30,7 @@
 - 前移 4 个工作小时用工作日历 shift_working_hours(due_at, 4, direction=-1) 计算，跳过夜间、午休、周末与节假日；不是简单减 4 小时。
 - 升级时点用 add_working_days(due_at, 1) 按工作日历推进，跨周末或节假日时自动落到下一个工作日，不是自然日 +1。
 - 已完成（completed）、已跳过（skipped）、已取消（cancelled）的待办不在扫描范围；软删除（deleted_at 非空）同样跳过。
-- 阈值解析优先级：步骤级覆盖 > 模板级覆盖 > 部署默认（4 个工作小时 / 1 个工作日）。remind_before_work_hours=0 表示关闭截止前提醒。
+- 阈值解析优先级：步骤级覆盖 > 模板级覆盖 > 部署默认（4 个工作小时 / 1 个工作日）。remind_before_work_hours 只允许 >=1 的整数，配置可以调整数值但不能关闭提醒；Settings、EscalationPolicy 与数据库 CHECK 三处同时拒绝 0。
 - 缺少会所主管时，本次升级不发送，记入扫描报告的 failures，不会退回给执行人；下一轮扫描会再次尝试。
 
 ## 三、幂等与并发安全
@@ -84,15 +84,27 @@ GET /api/sop/escalations/my 的默认行为：只返回 status in (pending, in_p
 - 没有日历行的日期按周一至周五工作日、周末休息处理，作为导入前的兜底。
 - 对接方式：S3-SOP-006 的节假日/调休维护功能只需把结果写入 sop_calendar_day（is_workday=false 表示节假日，true 表示调休上班）；本服务无需改动即可生效。若 S3-SOP-006 以 HTTP 提供日历，则实现一个新的 CalendarProvider 并在 factory.build_calendar_provider 中替换即可。
 
-## 七、外部依赖桩与生产对接点
+## 七、外部依赖桩、生产替换路径与部署前置条件
 
-| 依赖 | 本仓库实现 | 生产替换点 |
-| --- | --- | --- |
-| IAM / 登录态 | IamStub.demo()，读取 X-Stub-User | app/api/deps.py 的 get_principal 改为校验 S2-IAM 令牌并注入 Principal；Principal 需含 user_id、org_id、role、site_ids |
-| 会所主管目录 | IamStub.manager_of(site_id) 返回演示主管 | 用组织服务/会所成员表实现 SiteManagerDirectory.manager_of，保证返回待办所属会所的主管 user_id |
-| 通知发送 | RecordingNotifier（记录到内存）、LoggingNotifier（写日志）、FailingNotifier（测试失败路径） | 实现 Notifier.send(Notification) -> message_id，接入站内信/IM；失败抛异常即可，扫描会记 failed 并在下一轮重试 |
-| 工作日历 | StaticCalendarProvider（测试/演示）、DbCalendarProvider（读 sop_calendar_day） | 见第六节 |
-| 调度 | 外部 cron / Kubernetes CronJob 每 15 分钟调用一次扫描 | 无需常驻 sleep；多副本同时扫描由唯一键保证不重复发送 |
+仓库内的桩只用于演示与测试。生产发布前必须按以下替换点接线，任何一处仍使用桩都会导致身份、升级对象或通知渠道不正确。
+
+| 依赖 | 仓库内桩/默认实现 | 生产替换点（文件::函数或类） | 替换后的必要条件 |
+| --- | --- | --- | --- |
+| IAM / 登录态 | IamStub.demo()；app/api/deps.py::get_principal 读取请求头 X-Stub-User | app/api/deps.py::get_principal 改为解析 S2-IAM 的 Bearer 令牌并注入 Principal；删除 X-Stub-User 分支 | 网关拒绝外部携带该头；Principal 含 user_id、org_id、role、site_ids；401 语义与现测试一致 |
+| 会所主管目录 | app/services/iam.py::IamStub.manager_of 返回写死的演示主管 | 实现 app/services/iam.py::SiteManagerDirectory 协议，按 site_id 查询组织服务的会所成员/主管关系 | 每个启用会所至少一名主管；缺主管时扫描记 failures，不静默降级或改发执行人 |
+| 通知发送 | app/services/notifier.py::RecordingNotifier / LoggingNotifier | 实现 Notifier.send(Notification) -> message_id，接入站内信或 IM | 失败抛异常；扫描写 delivery_status=failed，下一轮复用原行重试；发送幂等键使用通知记录 id |
+| 工作日历 | StaticCalendarProvider（测试）与 DbCalendarProvider（读 sop_calendar_day） | 保持 DbCalendarProvider；若 S3-SOP-006 以 HTTP 提供日历，实现 CalendarProvider.for_scope 并在 app/services/factory.py::build_calendar_provider 替换 | 先导入节假日与调休；未导入日期按周一至周五兜底 |
+| 调度 | 外部 cron / Kubernetes CronJob 每 15 分钟调用一次 POST /api/sop/scan/run 或直接调用 OverdueScanner.run(now) | 由平台调度系统配置；不在应用内 sleep | 调度周期 15 分钟；多副本同时扫描安全；扫描账号需 sop_admin |
+
+部署前置条件：
+
+1. 数据库：PostgreSQL 16，执行 python -m alembic upgrade head 到 0001；SOP_DATABASE_URL 只从环境变量或密钥管理注入；生产禁用 SOP_AUTO_CREATE_SCHEMA。
+2. 身份：完成 S2-IAM 对接并移除 X-Stub-User 的信任；所有接口都从 Principal 取 org_id，禁止客户端传入 org_id 越权。
+3. 主管目录：上线前核对每个会所的 manager_of 返回值；缺主管的会所会出现在扫描 failures 中，应配置告警。
+4. 日历：S3-SOP-006 的节假日/调休写入 sop_calendar_day 后再开启升级，否则节假日可能被当作工作日。
+5. 通知渠道：替换 Notifier 后先做一条测试通知，确认 message_id 回写、失败重试与站内信链接可打开。
+6. 调度与观测：调度器每 15 分钟触发；监控扫描 failures、duplicates 与 notify_log 中 failed 行；单实例故障不影响幂等。
+7. 安全：数据库口令、IAM 密钥、通知渠道凭据只来自环境变量；对外仅暴露 HTTPS；日志不得打印令牌或完整连接串。
 
 Redis 说明：本单的去重与幂等完全落在 PostgreSQL 唯一键上，不依赖 Redis；平台若需限制多副本同时扫描的无效开销，可在调度层加 Redis 分布式锁，这属于部署优化，不改变业务语义。
 
@@ -131,7 +143,7 @@ python -m app.cli demo
 | --- | --- | --- |
 | SOP_DATABASE_URL | sqlite+pysqlite:///:memory: | 生产填 PostgreSQL 16 连接串 |
 | SOP_TODO_LINK_TEMPLATE | https://sop.example/console/todos/{todo_id} | 待办链接模板；待办自身的 link_url 优先 |
-| SOP_REMIND_BEFORE_WORK_HOURS | 4 | 截止前提醒的工作小时数，0 关闭 |
+| SOP_REMIND_BEFORE_WORK_HOURS | 4 | 截止前提醒的工作小时数，只接受 >=1；0 或负数启动即报错 |
 | SOP_ESCALATE_AFTER_WORK_DAYS | 1 | 逾期后升级的工作日数 |
 | SOP_SCAN_INTERVAL_MINUTES | 15 | 调度周期（供外部调度读取） |
 | SOP_LOOKAHEAD_DAYS | 14 | 扫描预加载窗口 |
@@ -150,19 +162,19 @@ python -m pytest -q
 SOP_TEST_DATABASE_URL=postgresql+psycopg://user:password@host:5432/db python -m pytest -q
 ```
 
-本机实测：SQLite 55 passed；PostgreSQL 16.16 55 passed。逐文件用例数（pytest --collect-only -q 统计）：
+本机实测：SQLite 58 passed；PostgreSQL 16.16 58 passed。逐文件用例数（pytest --collect-only -q 统计）：
 
 | 测试文件 | 用例数 | 覆盖点 |
 | --- | --- | --- |
-| test_frozen_time_ladder.py | 4 | 截止前提醒、逾期、升级三个时点；跨周末升级；阈值文案 |
+| test_frozen_time_ladder.py | 4 | 截止前 5 工作小时不提醒、4 工作小时提醒、截止逾期、次日升级；跨周末升级；阈值文案 |
 | test_idempotency.py | 5 | 同刻重跑、连跑三次、双扫描器实例、唯一键冲突、失败重试 |
 | test_escalation_target.py | 5 | 升级到待办所属会所主管、目录置换后目标互换、执行人不收 level=2、无主管降级 |
 | test_remind_only.py | 3 | remind_only 逾期不升级、重跑不重发、无主管不失败 |
 | test_scan_scope.py | 7 | 关闭状态/软删除/超出预加载窗口不扫、默认策略、naive 时间拒绝 |
 | test_work_calendar.py | 11 | 工作小时前移、午休、跨周末、节假日/调休、边界与异常 |
-| test_threshold_overrides.py | 8 | 步骤/模板/部署默认三级阈值、环境变量解析、15 分钟默认值 |
+| test_threshold_overrides.py | 11 | 步骤/模板/部署默认三级阈值、默认 4 工作小时、0 被 Settings/Policy/数据库拒绝、环境变量解析、15 分钟默认值 |
 | test_api_escalations.py | 12 | 主管查询隔离、401/403/422、关闭记录可见性、扫描接口回放、健康检查 |
-| 合计 | 55 | — |
+| 合计 | 58 | — |
 
 验收条款与测试的对应关系：
 
@@ -189,7 +201,7 @@ app/
   cli.py          init-db / seed-demo / scan / demo
   main.py         create_app 与 /healthz
 migrations/       Alembic 环境与 0001 迁移
-tests/            55 个用例与工厂
+  tests/            58 个用例与工厂
 docs/evidence/    实测输出
 ```
 

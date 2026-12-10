@@ -75,7 +75,7 @@ def list_todos(
     if status_filter is not None:
         if status_filter not in TODO_STATUSES:
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                status_code=422,
                 detail="unknown status: " + status_filter,
             )
         conditions.append(SopTodo.status == status_filter)
@@ -168,7 +168,7 @@ def my_escalations(
     if status_filter is not None:
         if status_filter not in TODO_STATUSES:
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                status_code=422,
                 detail="unknown status: " + status_filter,
             )
         conditions.append(SopTodo.status == status_filter)
@@ -230,7 +230,7 @@ def run_scan_now(
             now = ensure_utc(payload.now)
         except ValueError as exc:
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                status_code=422,
                 detail=str(exc),
             ) from exc
     scanner = build_scanner(session, settings, iam, notifier=notifier)

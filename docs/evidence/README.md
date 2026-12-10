@@ -4,10 +4,10 @@
 
 | 文件 | 生成命令 | 关键结论 |
 | --- | --- | --- |
-| pytest-sqlite.txt | python -m pytest -q | 55 passed（默认 SQLite 内存库） |
-| pytest-pg16.txt | SOP_TEST_DATABASE_URL=postgresql+psycopg://... python -m pytest -q | 55 passed（PostgreSQL 16.16，独立 schema，测后 DROP） |
-| collect-only.txt | python -m pytest --collect-only -q | 55 tests collected，逐条用例 ID |
-| demo-scan.txt | python -m app.cli demo | 五个冻结时点的扫描摘要与 9 条通知记录 |
+| pytest-sqlite.txt | python -m pytest -q | 58 passed（默认 SQLite 内存库） |
+| pytest-pg16.txt | SOP_TEST_DATABASE_URL=postgresql+psycopg://... python -m pytest -q | 58 passed（PostgreSQL 16.16，独立 schema，测后 DROP） |
+| collect-only.txt | python -m pytest --collect-only -q | 58 tests collected，逐条用例 ID |
+| demo-scan.txt | python -m app.cli demo | 五个冻结时点的扫描摘要、9 条通知记录；种子 id 由 uuid5 固定，可逐条对账 |
 | alembic-pg16.txt | python -m alembic upgrade head / check / current | 0001 (head)，No new upgrade operations detected. |
 | env-versions.txt | python -V 与 importlib.metadata | Python 3.11.9、FastAPI 0.165.2、SQLAlchemy 2.1.10、Alembic 1.20.1、psycopg 3.3.9；PostgreSQL 16.16 + pgvector 0.8.7 |
 

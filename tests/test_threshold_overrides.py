@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import pytest
+from sqlalchemy.exc import IntegrityError
+
 from app.config import Settings
 from app.services.scanner import EscalationPolicy
 from tests.factories import local, make_step, make_template, make_todo
@@ -51,13 +54,32 @@ def test_template_escalation_days_apply_when_the_step_has_no_override(
     assert scanner.run(local(2026, 12, 16, 18, 0)).escalations == 1
 
 
-def test_zero_reminder_hours_disables_the_reminder(session, make_scanner, notifier):
-    template = make_template(session, remind_before_work_hours=0)
-    step = make_step(session, template)
-    make_todo(session, due_at=DUE, step=step)
-    scanner = make_scanner(notifier=notifier)
-    assert scanner.run(local(2026, 12, 14, 10, 0)).reminders == 0
-    assert scanner.run(local(2026, 12, 14, 17, 0)).reminders == 0
+def test_default_threshold_is_four_working_hours():
+    assert Settings.from_env({}).remind_before_work_hours == 4
+    assert EscalationPolicy().remind_before_work_hours == 4
+
+
+def test_settings_reject_zero_and_accept_a_positive_override():
+    # The threshold can be tuned but never switched off.
+    with pytest.raises(ValueError, match="must be >= 1"):
+        Settings.from_env({"SOP_REMIND_BEFORE_WORK_HOURS": "0"})
+    assert Settings.from_env({"SOP_REMIND_BEFORE_WORK_HOURS": "1"}).remind_before_work_hours == 1
+
+
+def test_policy_rejects_zero_reminder_hours():
+    with pytest.raises(ValueError, match="must be >= 1"):
+        EscalationPolicy(remind_before_work_hours=0)
+    assert EscalationPolicy(remind_before_work_hours=1).remind_before_work_hours == 1
+
+
+def test_database_rejects_zero_reminder_hours(session):
+    with pytest.raises(IntegrityError):
+        make_template(session, code="zero-hours", remind_before_work_hours=0)
+    session.rollback()
+    template = make_template(session, code="valid-hours", remind_before_work_hours=None)
+    with pytest.raises(IntegrityError):
+        make_step(session, template, remind_before_work_hours=0)
+    session.rollback()
 
 
 def test_policy_defaults_apply_when_nothing_overrides(session, make_scanner, notifier):

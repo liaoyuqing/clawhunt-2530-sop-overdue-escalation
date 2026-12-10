@@ -1,36 +1,36 @@
-﻿seeded todos: {"river-check": "d2e175e4-28d2-4e08-b5b2-abcfa4e7391e", "river-done": "4fd088c7-beed-4746-a85f-99300ae79773", "hill-photo": "61e50e8f-9aec-49e3-bee0-b0e595bf8dc5", "hill-device": "da0cf64a-8d37-433e-ab9b-6772ea30df7f"}
+seeded todos: {"river-check": "62a798ad-e12d-572c-8953-0b73891a3f41", "river-done": "49ca09f7-9664-50c0-98ac-f9b353a58403", "hill-photo": "ec415b40-cc3c-5f8a-9c15-2c73a19fa6e7", "hill-device": "0247ddce-1ded-5ed2-bbdd-96507e5add3e"}
 
 == scan before the reminder window @ 2026-12-14T10:00:00+08:00
 {"now": "2026-12-14T02:00:00+00:00", "lookahead_days": 14, "candidates": 3, "reminders": 0, "overdue_marks": 0, "escalations": 0, "remind_only_reminders": 0, "duplicates": 0, "retries": 0, "failures": []}
 
 == reminder window (4 work hours left) @ 2026-12-14T14:00:00+08:00
 {"now": "2026-12-14T06:00:00+00:00", "lookahead_days": 14, "candidates": 3, "reminders": 3, "overdue_marks": 0, "escalations": 0, "remind_only_reminders": 0, "duplicates": 0, "retries": 0, "failures": []}
-   -> remind_before_due level=0 to=u-alice (assignee) status=sent link=https://sop.example/console/todos/61e50e8f-9aec-49e3-bee0-b0e595bf8dc5
-   -> remind_before_due level=0 to=u-alice (assignee) status=sent link=https://sop.example/console/todos/d2e175e4-28d2-4e08-b5b2-abcfa4e7391e
-   -> remind_before_due level=0 to=u-dave (assignee) status=sent link=https://sop.example/console/todos/da0cf64a-8d37-433e-ab9b-6772ea30df7f
+   -> remind_before_due level=0 to=u-dave (assignee) todo=0247ddce-1ded-5ed2-bbdd-96507e5add3e (hill-device) status=sent link=https://sop.example/console/todos/0247ddce-1ded-5ed2-bbdd-96507e5add3e
+   -> remind_before_due level=0 to=u-alice (assignee) todo=62a798ad-e12d-572c-8953-0b73891a3f41 (river-check) status=sent link=https://sop.example/console/todos/62a798ad-e12d-572c-8953-0b73891a3f41
+   -> remind_before_due level=0 to=u-alice (assignee) todo=ec415b40-cc3c-5f8a-9c15-2c73a19fa6e7 (hill-photo) status=sent link=https://sop.example/console/todos/ec415b40-cc3c-5f8a-9c15-2c73a19fa6e7
 
 == due instant @ 2026-12-14T18:00:00+08:00
 {"now": "2026-12-14T10:00:00+00:00", "lookahead_days": 14, "candidates": 3, "reminders": 0, "overdue_marks": 3, "escalations": 0, "remind_only_reminders": 0, "duplicates": 0, "retries": 0, "failures": []}
-   -> overdue level=1 to=u-alice (assignee) status=sent link=https://sop.example/console/todos/61e50e8f-9aec-49e3-bee0-b0e595bf8dc5
-   -> overdue level=1 to=u-alice (assignee) status=sent link=https://sop.example/console/todos/d2e175e4-28d2-4e08-b5b2-abcfa4e7391e
-   -> overdue level=1 to=u-dave (assignee) status=sent link=https://sop.example/console/todos/da0cf64a-8d37-433e-ab9b-6772ea30df7f
+   -> overdue level=1 to=u-dave (assignee) todo=0247ddce-1ded-5ed2-bbdd-96507e5add3e (hill-device) status=sent link=https://sop.example/console/todos/0247ddce-1ded-5ed2-bbdd-96507e5add3e
+   -> overdue level=1 to=u-alice (assignee) todo=62a798ad-e12d-572c-8953-0b73891a3f41 (river-check) status=sent link=https://sop.example/console/todos/62a798ad-e12d-572c-8953-0b73891a3f41
+   -> overdue level=1 to=u-alice (assignee) todo=ec415b40-cc3c-5f8a-9c15-2c73a19fa6e7 (hill-photo) status=sent link=https://sop.example/console/todos/ec415b40-cc3c-5f8a-9c15-2c73a19fa6e7
 
 == one working day after due @ 2026-12-15T18:00:00+08:00
 {"now": "2026-12-15T10:00:00+00:00", "lookahead_days": 14, "candidates": 3, "reminders": 0, "overdue_marks": 0, "escalations": 2, "remind_only_reminders": 1, "duplicates": 3, "retries": 0, "failures": []}
-   -> remind_repeat level=1 to=u-alice (assignee) status=sent link=https://sop.example/console/todos/61e50e8f-9aec-49e3-bee0-b0e595bf8dc5
-   -> escalate_manager level=2 to=u-bob (site_manager) status=sent link=https://sop.example/console/todos/d2e175e4-28d2-4e08-b5b2-abcfa4e7391e
-   -> escalate_manager level=2 to=u-carol (site_manager) status=sent link=https://sop.example/console/todos/da0cf64a-8d37-433e-ab9b-6772ea30df7f
+   -> escalate_manager level=2 to=u-carol (site_manager) todo=0247ddce-1ded-5ed2-bbdd-96507e5add3e (hill-device) status=sent link=https://sop.example/console/todos/0247ddce-1ded-5ed2-bbdd-96507e5add3e
+   -> escalate_manager level=2 to=u-bob (site_manager) todo=62a798ad-e12d-572c-8953-0b73891a3f41 (river-check) status=sent link=https://sop.example/console/todos/62a798ad-e12d-572c-8953-0b73891a3f41
+   -> remind_repeat level=1 to=u-alice (assignee) todo=ec415b40-cc3c-5f8a-9c15-2c73a19fa6e7 (hill-photo) status=sent link=https://sop.example/console/todos/ec415b40-cc3c-5f8a-9c15-2c73a19fa6e7
 
 == rerun at the same instant @ 2026-12-15T18:00:00+08:00
 {"now": "2026-12-15T10:00:00+00:00", "lookahead_days": 14, "candidates": 3, "reminders": 0, "overdue_marks": 0, "escalations": 0, "remind_only_reminders": 0, "duplicates": 6, "retries": 0, "failures": []}
 
 notify log rows: 9
-   escalate_manager level=2 target=u-bob status=sent
    escalate_manager level=2 target=u-carol status=sent
-   overdue level=1 target=u-alice status=sent
-   overdue level=1 target=u-alice status=sent
+   escalate_manager level=2 target=u-bob status=sent
    overdue level=1 target=u-dave status=sent
-   remind_before_due level=0 target=u-alice status=sent
-   remind_before_due level=0 target=u-alice status=sent
+   overdue level=1 target=u-alice status=sent
+   overdue level=1 target=u-alice status=sent
    remind_before_due level=0 target=u-dave status=sent
+   remind_before_due level=0 target=u-alice status=sent
+   remind_before_due level=0 target=u-alice status=sent
    remind_repeat level=1 target=u-alice status=sent

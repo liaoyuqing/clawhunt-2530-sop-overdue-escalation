@@ -25,13 +25,17 @@ def test_three_frozen_instants_on_the_same_scan_function(session, make_scanner, 
     todo = make_todo(session, due_at=local(2026, 12, 14, 18), step=step)
     scanner = make_scanner(notifier=notifier)
 
-    # T0: 13:59, one minute before the 4-work-hour window opens.
-    before = scanner.run(local(2026, 12, 14, 13, 59))
+    # T0: 13:00 is exactly 5 working hours before the 18:00 deadline, so the
+    # default 4-working-hour window has not opened yet.
+    before = scanner.run(local(2026, 12, 14, 13, 0))
     assert before.reminders == 0
     assert before.overdue_marks == 0
     assert before.escalations == 0
     assert notifier.sent == []
     assert _kinds(session) == []
+    # 13:59 is still before the window (one minute early).
+    assert scanner.run(local(2026, 12, 14, 13, 59)).reminders == 0
+    assert notifier.sent == []
 
     # T1: 14:00, exactly 4 working hours before the 18:00 deadline.
     reminder = scanner.run(local(2026, 12, 14, 14, 0))

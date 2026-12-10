@@ -6,6 +6,7 @@ names, ids and titles are invented; nothing here refers to a real tenant.
 
 from __future__ import annotations
 
+import uuid
 from datetime import datetime
 
 from sqlalchemy import select
@@ -24,6 +25,12 @@ from app.models.sop import (
 SEED_ACTOR = "seed:demo"
 
 
+def demo_id(key: str) -> uuid.UUID:
+    """Stable ids so the printed walkthrough can be reconciled line by line."""
+
+    return uuid.uuid5(uuid.NAMESPACE_URL, "clawhunt-2530-demo/" + key)
+
+
 def _template(session: Session) -> SopTemplate:
     template = session.scalars(
         select(SopTemplate).where(
@@ -32,6 +39,7 @@ def _template(session: Session) -> SopTemplate:
     ).first()
     if template is None:
         template = SopTemplate(
+            id=demo_id("template/daily-close-check"),
             org_id="org-demo",
             site_id=None,
             code="daily-close-check",
@@ -59,6 +67,7 @@ def _step(
     ).first()
     if step is None:
         step = SopStep(
+            id=demo_id("step/" + code),
             template_id=template.id,
             org_id="org-demo",
             site_id=None,
@@ -104,6 +113,7 @@ def seed_demo(session: Session, *, due_local: datetime) -> dict:
         ).first()
         if existing is None:
             existing = SopTodo(
+                id=demo_id("todo/" + code),
                 step_id=step.id,
                 org_id="org-demo",
                 site_id=site_id,
