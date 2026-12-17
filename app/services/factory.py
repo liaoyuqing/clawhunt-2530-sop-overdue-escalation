@@ -7,8 +7,8 @@ from sqlalchemy.orm import Session
 from app.config import Settings
 from app.domain.work_calendar import WorkProfile
 from app.services.calendar_provider import CalendarProvider, DbCalendarProvider
-from app.services.iam import IamStub
-from app.services.notifier import LoggingNotifier, Notifier
+from app.services.iam import SiteManagerDirectory
+from app.services.notifier import Notifier
 from app.services.scanner import EscalationPolicy, OverdueScanner
 
 
@@ -38,15 +38,20 @@ def build_policy(settings: Settings) -> EscalationPolicy:
 def build_scanner(
     session: Session,
     settings: Settings,
-    iam: IamStub,
-    notifier: Notifier | None = None,
+    site_managers: SiteManagerDirectory,
+    notifier: Notifier,
     calendar_provider: CalendarProvider | None = None,
 ) -> OverdueScanner:
+    """Compose a scanner from explicitly supplied delivery and directory ports.
+
+    There is deliberately no fallback notifier or demo directory here: callers
+    (HTTP API, worker, CLI) must pass the deployment-configured objects.
+    """
     return OverdueScanner(
         session,
         calendar_provider=calendar_provider or build_calendar_provider(session, settings),
-        notifier=notifier or LoggingNotifier(),
-        site_managers=iam,
+        notifier=notifier,
+        site_managers=site_managers,
         policy=build_policy(settings),
         lookahead_days=settings.lookahead_days,
         channel=settings.notify_channel,

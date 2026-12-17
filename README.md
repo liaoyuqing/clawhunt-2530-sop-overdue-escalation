@@ -6,7 +6,7 @@
 
 ## 一、交付内容
 
-- 每 15 分钟执行一次的超时扫描任务（单次扫描 = 一次纯函数式 run(now)，不依赖 sleep）。
+- **周期超时扫描任务**：`python -m app.worker.scan` 常驻 worker，每轮按 `SOP_SCAN_INTERVAL_MINUTES`（默认 15，>=1）休眠后调用一次 `OverdueScanner.run(now)`；`notifier` 与 `site_managers` 必须显式注入，生产入口使用 `LoggingNotifier` 与 `SOP_SITE_MANAGERS_JSON` 配置的主管目录，不使用 `RecordingNotifier` / `IamStub.demo()`。worker 不经过 `POST /api/sop/scan/run`，不受 `SOP_STUB_AUTH_ENABLED=false` 的 HTTP 401 影响。
 - 三级时间阶梯：截止前 4 个工作小时提醒执行人（默认值，可由模板或步骤覆盖为任意 >=1 的整数，但不能关闭）；到截止时间标记逾期并通知执行人（escalation_level=1）；超过截止 1 个工作日仍未完成则升级给待办所属会所的主管（escalation_level=2），通知附待办链接。
 - 步骤 escalation=remind_only 时只提醒执行人，不产生 level=2 通知。
 - 通知记录表 sop_notify_log：唯一键 (todo_id, escalation_level, notify_kind) 保证同一待办同一级别同一通知类型只落一行；投递失败的行可在后续扫描中重试，但仍复用原行。
@@ -94,7 +94,25 @@ GET /api/sop/escalations/my 的默认行为：只返回 status in (pending, in_p
 | 会所主管目录 | app/services/iam.py::IamStub.manager_of 返回写死的演示主管 | 实现 app/services/iam.py::SiteManagerDirectory 协议，按 site_id 查询组织服务的会所成员/主管关系 | 每个启用会所至少一名主管；缺主管时扫描记 failures，不静默降级或改发执行人 |
 | 通知发送 | app/services/notifier.py::RecordingNotifier / LoggingNotifier | 实现 Notifier.send(Notification) -> message_id，接入站内信或 IM | 失败抛异常；扫描写 delivery_status=failed，下一轮复用原行重试；发送幂等键使用通知记录 id |
 | 工作日历 | StaticCalendarProvider（测试）与 DbCalendarProvider（读 sop_calendar_day） | 保持 DbCalendarProvider；若 S3-SOP-006 以 HTTP 提供日历，实现 CalendarProvider.for_scope 并在 app/services/factory.py::build_calendar_provider 替换 | 先导入节假日与调休；未导入日期按周一至周五兜底 |
-| 调度 | 外部 cron / Kubernetes CronJob 每 15 分钟调用一次 POST /api/sop/scan/run 或直接调用 OverdueScanner.run(now) | 由平台调度系统配置；不在应用内 sleep | 周期 15 分钟；多副本同时扫描安全；账号需 sop_admin；/scan/run 回放受 SOP_SCAN_REPLAY_WINDOW_MINUTES 限制 |
+| 调度 | 仓库内置常驻 worker：app/worker/scan.py（python -m app.worker.scan）；周期读 SOP_SCAN_INTERVAL_MINUTES（默认 15） | 部署时直接运行 worker，进程守护交给 systemd / Supervisor / Kubernetes Deployment；worker 使用配置的 Notifier 与主管目录，不调用 HTTP /scan/run | 每轮调用 OverdueScanner.run(now)；SOP_STUB_AUTH_ENABLED=false 的 HTTP 401 不影响 worker；多副本并发由唯一键兜底 |
+
+### 7.1 周期扫描任务部署（app.worker.scan）
+
+仓库内置常驻 worker，直接调用 `OverdueScanner.run(now)`，不依赖 HTTP `/api/sop/scan/run` 的鉴权（生产 `SOP_STUB_AUTH_ENABLED=false` 时该接口返回 401，worker 不受影响）：
+
+```bash
+python -m alembic upgrade head
+export SOP_DATABASE_URL='postgresql+psycopg://<user>:<password>@<db-host>:5432/<database>'   # 仅经环境变量注入，不落盘
+export SOP_SITE_MANAGERS_JSON='{"site-river":"u-river-lead","site-hill":"u-hill-lead"}'
+python -m app.worker.scan            # 常驻：每轮结束 sleep(SOP_SCAN_INTERVAL_MINUTES*60) 秒后再触发下一轮
+python -m app.worker.scan --once     # 单轮；也可用 --ticks N 后退出，或交给外部调度器按同一命令轮询
+```
+
+- 周期：`Settings.scan_interval_minutes` 来自 `SOP_SCAN_INTERVAL_MINUTES`，默认 15，0/负数在启动时被 `Settings` 拒绝；`run_scan_loop` 每轮后按该值×60 秒调用注入的 `sleep`。
+- 依赖注入：`run_scan_loop` / `run_scan_once` 的 `notifier: Notifier` 与 `site_managers: SiteManagerDirectory` 是必填参数；`python -m app.worker.scan` 与 `python -m app.cli scan` 通过 `app/services/runtime.py::load_scan_dependencies` 得到 `LoggingNotifier()` 与 `SOP_SITE_MANAGERS_JSON` 解析出的主管目录（不调用 `IamStub.demo()`）。缺少主管映射时启动报错并退出 2，不会退回演示目录。
+- 接入真实渠道：向 `run_scan_loop` / `run_scan_once` 传入自有的 `Notifier` 与 `SiteManagerDirectory` 实现（或替换 `app/services/runtime.py` 的装配）即可，无需改扫描逻辑。
+- 进程守护：交给 systemd、Supervisor 或 Kubernetes Deployment（单副本即可；多副本同时扫描也由唯一键保证不重发）。每轮一行 `sop.scan.worker` JSON 摘要，每条通知一行 `sop.notify` JSON；`SOP_LOG_LEVEL` 可调级别。
+- 入口语义：`python -m app.cli demo` 仅用内存 SQLite、`RecordingNotifier` 和 `IamStub.demo()` 做打印演示，不得用于生产扫描；`python -m app.cli scan` 已改为与 worker 相同的配置化依赖（真实发送并写库），不再是内存演示。
 
 部署前置条件：
 
@@ -103,7 +121,7 @@ GET /api/sop/escalations/my 的默认行为：只返回 status in (pending, in_p
 3. 主管目录：上线前核对每个会所的 manager_of 返回值；缺主管的会所会出现在扫描 failures 中，应配置告警。
 4. 日历：S3-SOP-006 的节假日/调休写入 sop_calendar_day 后再开启升级，否则节假日可能被当作工作日。
 5. 通知渠道：替换 Notifier 后先做一条测试通知，确认 message_id 回写、失败重试与站内信链接可打开。
-6. 调度与观测：调度器每 15 分钟触发；监控扫描 failures、duplicates 与 notify_log 中 failed 行；单实例故障不影响幂等。
+6. 调度与观测：运行 python -m app.worker.scan（或把 python -m app.worker.scan --once 交给外部调度器），周期由 SOP_SCAN_INTERVAL_MINUTES 配置（默认 15）；部署前配置 SOP_SITE_MANAGERS_JSON；监控扫描 failures、duplicates 与 notify_log 中 failed 行；单实例故障不影响幂等。
 7. 安全：数据库口令、IAM 密钥、通知渠道凭据只来自环境变量；对外仅暴露 HTTPS；日志不得打印令牌或完整连接串。
 
 Redis 说明：本单的去重与幂等完全落在 PostgreSQL 唯一键上，不依赖 Redis；平台若需限制多副本同时扫描的无效开销，可在调度层加 Redis 分布式锁，这属于部署优化，不改变业务语义。
@@ -135,6 +153,8 @@ curl -s -H 'X-Stub-User: u-dave' -H 'Content-Type: application/json' -d '{"now":
 python -m app.cli demo
 ```
 
+`demo` 仅用于打印时间阶梯回放（内存 SQLite + `RecordingNotifier` + `IamStub.demo()`），不得用于生产或真实数据；真实扫描用 `python -m app.worker.scan`（常驻）、`python -m app.worker.scan --once` 或 `python -m app.cli scan`（单次，需设置 `SOP_SITE_MANAGERS_JSON`）。
+
 演示数据：组织 org-demo；会所 site-river（主管 u-bob）与 site-hill（主管 u-carol）；执行人 u-alice；SOP 管理员 u-dave；模板 daily-close-check，步骤 close-check（escalate）与 close-photo（remind_only）。
 
 ## 九、配置项（仅环境变量）
@@ -145,7 +165,9 @@ python -m app.cli demo
 | SOP_TODO_LINK_TEMPLATE | https://sop.example/console/todos/{todo_id} | 待办链接模板；待办自身的 link_url 优先 |
 | SOP_REMIND_BEFORE_WORK_HOURS | 4 | 截止前提醒的工作小时数，只接受 >=1；0 或负数启动即报错 |
 | SOP_ESCALATE_AFTER_WORK_DAYS | 1 | 逾期后升级的工作日数 |
-| SOP_SCAN_INTERVAL_MINUTES | 15 | 调度周期（供外部调度读取） |
+| SOP_SCAN_INTERVAL_MINUTES | 15 | worker 扫描周期（分钟，>=1）；每轮结束休眠该值×60 秒 |
+| SOP_SITE_MANAGERS_JSON | （worker/CLI scan 必填） | JSON 对象 `{"site_id":"manager_user_id"}`；worker 与 cli scan 的主管目录来源，缺少时启动退出码 2，不回退演示目录 |
+| SOP_LOG_LEVEL | INFO | worker 与 cli scan 的日志级别（DEBUG/INFO/WARNING/ERROR） |
 | SOP_LOOKAHEAD_DAYS | 14 | 扫描预加载窗口 |
 | SOP_TZ_OFFSET_HOURS | 8 | 工作日历固定时区偏移 |
 | SOP_WORK_START / SOP_WORK_END | 09:00 / 18:00 | 工作时段 |
@@ -166,7 +188,7 @@ SOP_TEST_DATABASE_URL=postgresql+psycopg://user:password@host:5432/db python -m 
 
 离线时钟示例（不需要数据库）：`python docs/clock_demo.py`，按 13:00 / 14:00 / 18:00 / 次日 18:00 四个时点输出空、remind_before_due、overdue、escalate_manager。
 
-本机实测：SQLite 67 passed；PostgreSQL 16.16 67 passed。逐文件用例数（pytest --collect-only -q 统计）：
+本机实测（本轮）：SQLite 74 passed（4.94s，`docs/evidence/pytest-sqlite.txt`）。PostgreSQL 16.16 的上一轮 67 passed 记录仍见 `docs/evidence/pytest-pg16.txt`；本轮新增的 7 个 worker 用例在 SQLite 全量验证，未在本轮重跑全部 PG 用例。原有四个验收文件（test_frozen_time_ladder、test_idempotency、test_escalation_target、test_remind_only）显式重跑 18 passed（1.43s，`docs/evidence/pytest-original-four.txt`）。逐文件用例数（pytest --collect-only -q 统计）：
 
 | 测试文件 | 用例数 | 覆盖点 |
 | --- | --- | --- |
@@ -179,7 +201,8 @@ SOP_TEST_DATABASE_URL=postgresql+psycopg://user:password@host:5432/db python -m 
 | test_threshold_overrides.py | 11 | 步骤/模板/部署默认三级阈值、默认 4 工作小时、0 被 Settings/Policy/数据库拒绝、环境变量解析、15 分钟默认值 |
 | test_api_escalations.py | 12 | 主管查询隔离、跨 org 同 user_id 不可见、401/403/422、关闭记录可见性、扫描接口回放、健康检查 |
 | test_auth_hardening.py | 7 | 默认关闭/显式启用、任务列表拒绝、越窗回放 422、未来时刻 422、30 秒偏差允许、窗内不新增通知 |
-| 合计 | 67 | — |
+| test_scan_worker.py | 7 | worker 周期默认 15 与配置覆盖、每轮 run(now) 次数与时刻、LoggingNotifier 与配置主管目录、HTTP 401 独立性、CLI scan 配置化、配置缺失拒绝 |
+| 合计 | 74 | — |
 
 验收条款与测试的对应关系：
 
@@ -190,7 +213,7 @@ SOP_TEST_DATABASE_URL=postgresql+psycopg://user:password@host:5432/db python -m 
 | 升级到待办所属会所主管 | test_escalation_target.py::test_each_backlog_item_escalates_to_its_own_site_manager；test_escalation_target.py::test_manager_lookup_is_not_hardcoded |
 | remind_only 不升级 | test_remind_only.py::test_remind_only_step_stops_at_the_executor |
 
-原始输出见 docs/evidence/ 目录（pytest-sqlite.txt、pytest-pg16.txt、collect-only.txt、demo-scan.txt、alembic-pg16.txt、env-versions.txt、clock-demo.txt）。
+原始输出见 docs/evidence/ 目录（pytest-sqlite.txt、pytest-pg16.txt、collect-only.txt、demo-scan.txt、alembic-pg16.txt、env-versions.txt、clock-demo.txt、worker-smoke.txt、pytest-original-four.txt）。
 
 ## 十一、目录结构
 
@@ -200,13 +223,14 @@ app/
   domain/         clock.py（可注入时钟）、work_calendar.py（工作日历纯函数）、status.py
   models/         base.py（UUID/审计/软删除）、sop.py（五张表）
   schemas/        sop.py（响应模型，UTC 序列化）
-  services/       scanner.py（核心扫描）、calendar_provider.py、iam.py、notifier.py、factory.py、demo_data.py
+  services/       scanner.py（核心扫描）、calendar_provider.py、iam.py、notifier.py、factory.py、runtime.py（worker/CLI 依赖装配）、demo_data.py
+  worker/         scan.py（常驻周期入口 run_scan_once / run_scan_loop / main）
   config.py       Settings.from_env（全部配置来自环境变量）
   db.py           引擎/会话/方言 insert
-  cli.py          init-db / seed-demo / scan / demo
+  cli.py          init-db / seed-demo / scan（配置化单次）/ demo（仅内存演示）
   main.py         create_app 与 /healthz
 migrations/       Alembic 环境与 0001 迁移
-  tests/            67 个用例与工厂
+  tests/            74 个用例与工厂
 docs/evidence/    实测输出（另有 docs/clock_demo.py 纯标准库时钟示例）
 ```
 
@@ -214,7 +238,8 @@ docs/evidence/    实测输出（另有 docs/clock_demo.py 纯标准库时钟示
 
 - 工作日历使用固定 UTC+8 偏移，不含夏令时；面向有夏令时地区部署时，应把 WorkProfile 的时区来源改为 IANA 时区并补充相应测试。
 - 节假日与调休数据由 S3-SOP-006 导入；未导入的日期按周一至周五处理，可能在节假日误判为工作日。
-- 通知渠道在本仓库为记录型实现，真实站内信/IM 发送需实现 Notifier 接口；失败会在下一轮扫描重试，重试间隔取决于调度周期。
+- 通知渠道在本仓库为 `LoggingNotifier`（每条通知一行 JSON 日志并返回 message_id）；真实站内信/IM 发送需实现 Notifier 接口并注入 worker；失败会在下一轮扫描重试，重试间隔取决于 `SOP_SCAN_INTERVAL_MINUTES`。
+- 主管目录在 S2-IAM 提供前由 `SOP_SITE_MANAGERS_JSON` 配置（生产入口不会退回 `IamStub.demo()`）；上线前应替换为 S2-IAM 的 SiteManagerDirectory 实现。
 - POST /api/sop/scan/run 的 now 回放只用于补跑与排障，不能撤回已发送通知；回放同一时刻是幂等的。
 - 扫描为拉取式批处理，单批处理量与预加载窗口（默认 14 天）相关；超大数据集可按 org_id 分片调度。
 - 演示数据、会所名称、用户名均为虚构，不含任何客户名称或真实个人信息。

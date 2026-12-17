@@ -1,0 +1,143 @@
+### python -m app.cli init-db
+schema created
+exit=0
+### python -m app.cli seed-demo
+{
+  "template_id": "e1057262-b8f7-5d3b-8efa-6596ad0bddba",
+  "step_escalate_id": "f8decb7d-5cbf-5a07-a491-48d0850af6e8",
+  "step_remind_only_id": "7e23761e-5d81-5b63-8dca-afd305757a38",
+  "todos": {
+    "river-check": "62a798ad-e12d-572c-8953-0b73891a3f41",
+    "river-done": "49ca09f7-9664-50c0-98ac-f9b353a58403",
+    "hill-photo": "ec415b40-cc3c-5f8a-9c15-2c73a19fa6e7",
+    "hill-device": "0247ddce-1ded-5ed2-bbdd-96507e5add3e"
+  }
+}
+exit=0
+### python -m app.worker.scan --once
+2026-12-17 12:09:32,502 INFO sop.scan.worker scan worker starting interval_minutes=15 stub_auth_enabled=False
+2026-12-17 12:09:32,643 INFO sop.notify {"message_id": "sop-438f9962f4f4", "todo_id": "0247ddce-1ded-5ed2-bbdd-96507e5add3e", "target_user_id": "u-dave", "notify_kind": "overdue", "escalation_level": 1, "channel": "inapp", "link_url": "https://sop.example/console/todos/0247ddce-1ded-5ed2-bbdd-96507e5add3e"}
+2026-12-17 12:09:32,659 INFO sop.notify {"message_id": "sop-414a1cf09b74", "todo_id": "0247ddce-1ded-5ed2-bbdd-96507e5add3e", "target_user_id": "u-hill-lead", "notify_kind": "escalate_manager", "escalation_level": 2, "channel": "inapp", "link_url": "https://sop.example/console/todos/0247ddce-1ded-5ed2-bbdd-96507e5add3e"}
+2026-12-17 12:09:32,672 INFO sop.notify {"message_id": "sop-b811bb0b661f", "todo_id": "62a798ad-e12d-572c-8953-0b73891a3f41", "target_user_id": "u-alice", "notify_kind": "overdue", "escalation_level": 1, "channel": "inapp", "link_url": "https://sop.example/console/todos/62a798ad-e12d-572c-8953-0b73891a3f41"}
+2026-12-17 12:09:32,681 INFO sop.notify {"message_id": "sop-15c48f94bb4f", "todo_id": "62a798ad-e12d-572c-8953-0b73891a3f41", "target_user_id": "u-river-lead", "notify_kind": "escalate_manager", "escalation_level": 2, "channel": "inapp", "link_url": "https://sop.example/console/todos/62a798ad-e12d-572c-8953-0b73891a3f41"}
+2026-12-17 12:09:32,688 INFO sop.notify {"message_id": "sop-db534e67400a", "todo_id": "ec415b40-cc3c-5f8a-9c15-2c73a19fa6e7", "target_user_id": "u-alice", "notify_kind": "overdue", "escalation_level": 1, "channel": "inapp", "link_url": "https://sop.example/console/todos/ec415b40-cc3c-5f8a-9c15-2c73a19fa6e7"}
+2026-12-17 12:09:32,697 INFO sop.notify {"message_id": "sop-05e2afeaa9f1", "todo_id": "ec415b40-cc3c-5f8a-9c15-2c73a19fa6e7", "target_user_id": "u-alice", "notify_kind": "remind_repeat", "escalation_level": 1, "channel": "inapp", "link_url": "https://sop.example/console/todos/ec415b40-cc3c-5f8a-9c15-2c73a19fa6e7"}
+2026-12-17 12:09:32,702 INFO sop.scan.worker {"event": "scan_tick", "now": "2026-12-17T04:09:32.502691+00:00", "interval_minutes": 15, "candidates": 3, "reminders": 0, "overdue_marks": 3, "escalations": 2, "remind_only_reminders": 1, "duplicates": 0, "retries": 0, "failures": 0}
+exit=0
+### python -m app.worker.scan --once (second run, same data)
+2026-12-17 12:09:34,122 INFO sop.scan.worker scan worker starting interval_minutes=15 stub_auth_enabled=False
+2026-12-17 12:09:34,305 INFO sop.scan.worker {"event": "scan_tick", "now": "2026-12-17T04:09:34.122090+00:00", "interval_minutes": 15, "candidates": 3, "reminders": 0, "overdue_marks": 0, "escalations": 0, "remind_only_reminders": 0, "duplicates": 6, "retries": 0, "failures": 0}
+exit=0
+### python -m app.worker.scan --once (SOP_SITE_MANAGERS_JSON unset)
+2026-12-17 12:09:35,452 ERROR sop.scan.worker scan worker configuration error: SOP_SITE_MANAGERS_JSON is required: a JSON object mapping site_id to manager user_id
+exit=2
+### CLI scan (separate temp SQLite, configured LoggingNotifier + manager directory): python -m app.cli init-db
+schema created
+exit=0
+### python -m app.cli seed-demo
+{
+  "template_id": "e1057262-b8f7-5d3b-8efa-6596ad0bddba",
+  "step_escalate_id": "f8decb7d-5cbf-5a07-a491-48d0850af6e8",
+  "step_remind_only_id": "7e23761e-5d81-5b63-8dca-afd305757a38",
+  "todos": {
+    "river-check": "62a798ad-e12d-572c-8953-0b73891a3f41",
+    "river-done": "49ca09f7-9664-50c0-98ac-f9b353a58403",
+    "hill-photo": "ec415b40-cc3c-5f8a-9c15-2c73a19fa6e7",
+    "hill-device": "0247ddce-1ded-5ed2-bbdd-96507e5add3e"
+  }
+}
+exit=0
+### python -m app.cli scan --now 2026-12-15T18:00:00+08:00
+{
+  "now": "2026-12-15T10:00:00+00:00",
+  "lookahead_days": 14,
+  "candidates": 3,
+  "reminders": 0,
+  "overdue_marks": 3,
+  "escalations": 2,
+  "remind_only_reminders": 1,
+  "duplicates": 0,
+  "retries": 0,
+  "failures": [],
+  "notifications": [
+    {
+      "notify_log_id": "0da2bee1-1d13-4dac-9f9a-c1fe9a77c0a6",
+      "todo_id": "0247ddce-1ded-5ed2-bbdd-96507e5add3e",
+      "escalation_level": 1,
+      "notify_kind": "overdue",
+      "target_user_id": "u-dave",
+      "target_role": "assignee",
+      "delivery_status": "sent",
+      "message_id": "sop-2e1ad701709c",
+      "link_url": "https://sop.example/console/todos/0247ddce-1ded-5ed2-bbdd-96507e5add3e",
+      "body": "待办「闭店设备巡检（虚构）」已逾期（截止 2026-12-14 18:00），请尽快完成：https://sop.example/console/todos/0247ddce-1ded-5ed2-bbdd-96507e5add3e"
+    },
+    {
+      "notify_log_id": "ba58d4e3-c9f9-4ffd-bf42-72de0b877e80",
+      "todo_id": "0247ddce-1ded-5ed2-bbdd-96507e5add3e",
+      "escalation_level": 2,
+      "notify_kind": "escalate_manager",
+      "target_user_id": "u-hill-lead",
+      "target_role": "site_manager",
+      "delivery_status": "sent",
+      "message_id": "sop-4d6486c45a21",
+      "link_url": "https://sop.example/console/todos/0247ddce-1ded-5ed2-bbdd-96507e5add3e",
+      "body": "待办「闭店设备巡检（虚构）」已逾期超过 1 个工作日（截止 2026-12-14 18:00），已升级至会所主管，详情：https://sop.example/console/todos/0247ddce-1ded-5ed2-bbdd-96507e5add3e"
+    },
+    {
+      "notify_log_id": "41db12d4-d2aa-4a48-be07-fed6713cec76",
+      "todo_id": "62a798ad-e12d-572c-8953-0b73891a3f41",
+      "escalation_level": 1,
+      "notify_kind": "overdue",
+      "target_user_id": "u-alice",
+      "target_role": "assignee",
+      "delivery_status": "sent",
+      "message_id": "sop-95a97a9dd617",
+      "link_url": "https://sop.example/console/todos/62a798ad-e12d-572c-8953-0b73891a3f41",
+      "body": "待办「闭店安全检查（虚构）」已逾期（截止 2026-12-14 18:00），请尽快完成：https://sop.example/console/todos/62a798ad-e12d-572c-8953-0b73891a3f41"
+    },
+    {
+      "notify_log_id": "6f5e184b-b8e6-4900-a89c-268c320e916b",
+      "todo_id": "62a798ad-e12d-572c-8953-0b73891a3f41",
+      "escalation_level": 2,
+      "notify_kind": "escalate_manager",
+      "target_user_id": "u-river-lead",
+      "target_role": "site_manager",
+      "delivery_status": "sent",
+      "message_id": "sop-d12a8bc6cfac",
+      "link_url": "https://sop.example/console/todos/62a798ad-e12d-572c-8953-0b73891a3f41",
+      "body": "待办「闭店安全检查（虚构）」已逾期超过 1 个工作日（截止 2026-12-14 18:00），已升级至会所主管，详情：https://sop.example/console/todos/62a798ad-e12d-572c-8953-0b73891a3f41"
+    },
+    {
+      "notify_log_id": "0518df58-17ac-4f54-a12b-58688f670c85",
+      "todo_id": "ec415b40-cc3c-5f8a-9c15-2c73a19fa6e7",
+      "escalation_level": 1,
+      "notify_kind": "overdue",
+      "target_user_id": "u-alice",
+      "target_role": "assignee",
+      "delivery_status": "sent",
+      "message_id": "sop-a4c17307e5d6",
+      "link_url": "https://sop.example/console/todos/ec415b40-cc3c-5f8a-9c15-2c73a19fa6e7",
+      "body": "待办「闭店照片上传（虚构）」已逾期（截止 2026-12-14 18:00），请尽快完成：https://sop.example/console/todos/ec415b40-cc3c-5f8a-9c15-2c73a19fa6e7"
+    },
+    {
+      "notify_log_id": "300188a6-44aa-4b05-8cf6-7bf15fa79623",
+      "todo_id": "ec415b40-cc3c-5f8a-9c15-2c73a19fa6e7",
+      "escalation_level": 1,
+      "notify_kind": "remind_repeat",
+      "target_user_id": "u-alice",
+      "target_role": "assignee",
+      "delivery_status": "sent",
+      "message_id": "sop-5546fd19bbc4",
+      "link_url": "https://sop.example/console/todos/ec415b40-cc3c-5f8a-9c15-2c73a19fa6e7",
+      "body": "待办「闭店照片上传（虚构）」已逾期（截止 2026-12-14 18:00），提醒执行人尽快处理：https://sop.example/console/todos/ec415b40-cc3c-5f8a-9c15-2c73a19fa6e7"
+    }
+  ]
+}
+2026-12-17 12:09:39,094 INFO sop.notify {"message_id": "sop-2e1ad701709c", "todo_id": "0247ddce-1ded-5ed2-bbdd-96507e5add3e", "target_user_id": "u-dave", "notify_kind": "overdue", "escalation_level": 1, "channel": "inapp", "link_url": "https://sop.example/console/todos/0247ddce-1ded-5ed2-bbdd-96507e5add3e"}
+2026-12-17 12:09:39,103 INFO sop.notify {"message_id": "sop-4d6486c45a21", "todo_id": "0247ddce-1ded-5ed2-bbdd-96507e5add3e", "target_user_id": "u-hill-lead", "notify_kind": "escalate_manager", "escalation_level": 2, "channel": "inapp", "link_url": "https://sop.example/console/todos/0247ddce-1ded-5ed2-bbdd-96507e5add3e"}
+2026-12-17 12:09:39,117 INFO sop.notify {"message_id": "sop-95a97a9dd617", "todo_id": "62a798ad-e12d-572c-8953-0b73891a3f41", "target_user_id": "u-alice", "notify_kind": "overdue", "escalation_level": 1, "channel": "inapp", "link_url": "https://sop.example/console/todos/62a798ad-e12d-572c-8953-0b73891a3f41"}
+2026-12-17 12:09:39,126 INFO sop.notify {"message_id": "sop-d12a8bc6cfac", "todo_id": "62a798ad-e12d-572c-8953-0b73891a3f41", "target_user_id": "u-river-lead", "notify_kind": "escalate_manager", "escalation_level": 2, "channel": "inapp", "link_url": "https://sop.example/console/todos/62a798ad-e12d-572c-8953-0b73891a3f41"}
+2026-12-17 12:09:39,136 INFO sop.notify {"message_id": "sop-a4c17307e5d6", "todo_id": "ec415b40-cc3c-5f8a-9c15-2c73a19fa6e7", "target_user_id": "u-alice", "notify_kind": "overdue", "escalation_level": 1, "channel": "inapp", "link_url": "https://sop.example/console/todos/ec415b40-cc3c-5f8a-9c15-2c73a19fa6e7"}
+2026-12-17 12:09:39,145 INFO sop.notify {"message_id": "sop-5546fd19bbc4", "todo_id": "ec415b40-cc3c-5f8a-9c15-2c73a19fa6e7", "target_user_id": "u-alice", "notify_kind": "remind_repeat", "escalation_level": 1, "channel": "inapp", "link_url": "https://sop.example/console/todos/ec415b40-cc3c-5f8a-9c15-2c73a19fa6e7"}
+exit=0

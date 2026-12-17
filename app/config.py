@@ -62,6 +62,7 @@ class Settings:
     auto_create_schema: bool = False
     stub_auth_enabled: bool = False
     scan_replay_window_minutes: int = 60
+    site_managers_json: str = ""
 
     def __post_init__(self) -> None:
         # The threshold may be tuned per deployment, template or step, but it can
@@ -70,6 +71,8 @@ class Settings:
             raise ValueError("remind_before_work_hours must be >= 1")
         if self.scan_replay_window_minutes < 0:
             raise ValueError("scan_replay_window_minutes must be >= 0")
+        if self.scan_interval_minutes < 1:
+            raise ValueError("scan_interval_minutes must be >= 1")
 
     @classmethod
     def from_env(cls, env: dict | None = None) -> "Settings":
@@ -96,6 +99,7 @@ class Settings:
             scan_replay_window_minutes=_env_int(
                 source, "SOP_SCAN_REPLAY_WINDOW_MINUTES", 60
             ),
+            site_managers_json=_env(source, "SOP_SITE_MANAGERS_JSON", ""),
         )
 
     @property
